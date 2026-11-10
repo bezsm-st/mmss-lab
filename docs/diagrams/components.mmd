@@ -1,0 +1,40 @@
+graph LR
+    subgraph capture["Захоплення"]
+        adapter["Адаптер датчиків<br/>читання, формування JSON"]
+        buffer["Локальний буфер<br/>до 60 показань"]
+    end
+
+    subgraph processing["Оброблення та зберігання"]
+        broker["Брокер повідомлень MQTT"]
+        ingest["Модуль прийому<br/>валідація, перевірка ts"]
+        analyzer["Аналізатор порогів"]
+        health["Монітор стану вузлів"]
+        notifier["Модуль сповіщень"]
+        store[("Сховище часових рядів")]
+        config[("Реєстр вузлів і конфігурація")]
+        obs["Спостережуваність<br/>журнали, метрики"]
+    end
+
+    subgraph presentation["Подання"]
+        api["API та WebSocket-шлюз<br/>запити, експорт CSV"]
+        web["Веб-панель<br/>індикатори, графіки, план"]
+    end
+
+    ext["Зовнішній сервіс сповіщень"]
+
+    adapter --> buffer
+    buffer -->|"показання"| broker
+    broker -->|"показання"| ingest
+    broker -->|"службові повідомлення"| health
+    ingest -->|"запис"| store
+    ingest -->|"нове значення"| analyzer
+    ingest -->|"поточні значення"| api
+    config -->|"пороги"| analyzer
+    health -->|"оновлює статус"| config
+    analyzer -->|"подія виходу за межі"| notifier
+    notifier -->|"push, e-mail"| ext
+    api -->|"читання історії"| store
+    api -->|"читання і запис налаштувань"| config
+    web -->|"HTTP, WebSocket"| api
+    ingest -.-> obs
+    api -.-> obs
