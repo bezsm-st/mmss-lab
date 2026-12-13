@@ -1,14 +1,15 @@
 graph TB
-    subgraph room["Приміщення (×50)"]
-        subgraph node["Вузол датчиків, мікроконтролер"]
-            n1["Адаптер датчиків"]
-            n2["Локальний буфер"]
+    subgraph room["Приміщення (×50), мережа edge"]
+        cam["Камера"]
+        subgraph node["Периферійний вузол, Docker"]
+            s["Сенсори: CO₂, T, RH<br/>(емулятор)"]
+            eb["Брокер периферії Mosquitto<br/>0,5 ядра, 128 МБ"]
+            gw["Шлюз: буфер SQLite на диску<br/>0,25 ядра, 128 МБ<br/>Θ ≈ 340 повід./с"]
+            pl["Конвеєр медіа і модель int8<br/>1 потік, ≈ 87 МіБ, p95 ≈ 32 мс"]
         end
     end
 
-    gw["Шлюз / точка доступу<br/>Wi-Fi → Ethernet"]
-
-    subgraph server["Сервер будівлі, Linux, Docker"]
+    subgraph server["Сервер будівлі, Linux, Docker, мережа cloud"]
         s1["Брокер MQTT"]
         s2["Модуль прийому"]
         s3["Аналізатор порогів"]
@@ -18,15 +19,31 @@ graph TB
         s7[("Сховище часових рядів")]
         s8[("Реєстр вузлів і конфігурація")]
         s9["Спостережуваність"]
+        s10["Сегменти HLS"]
     end
 
-    subgraph client["Клієнт, браузер на ПК або смартфоні"]
+    subgraph client["Клієнт: браузер"]
         c1["Веб-панель"]
     end
 
     ext["Зовнішній сервіс сповіщень<br/>push, e-mail"]
 
-    n2 -->|"MQTT, Wi-Fi"| gw
-    gw -->|"MQTT, Ethernet"| s1
-    c1 -->|"HTTPS, WebSocket"| s6
+    s -->|"MQTT, QoS 0"| eb
+    eb -->|"MQTT"| gw
+    cam -->|"відеокадри"| pl
+    pl -.->|"кількість людей, заплановано"| gw
+    gw -->|"MQTT QoS 1, канал 1 Мбіт/с"| s1
+    pl -->|"сегменти HLS"| s10
+    s1 --> s2
+    s1 --> s4
+    s2 --> s7
+    s2 --> s3
+    s2 --> s6
+    s3 --> s5
+    s4 --> s8
+    s6 --> s7
+    s6 --> s8
+    s2 -.-> s9
     s5 -->|"HTTPS"| ext
+    c1 -->|"HTTPS, WebSocket"| s6
+    c1 -->|"HLS"| s10

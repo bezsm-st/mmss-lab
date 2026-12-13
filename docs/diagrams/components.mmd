@@ -1,29 +1,41 @@
-graph LR
-    subgraph capture["Захоплення"]
+graph TB
+    subgraph edge["Периферія: вузол приміщення (ЛР 3, ЛР 4)"]
+        direction LR
         adapter["Адаптер датчиків<br/>читання, формування JSON"]
-        buffer["Локальний буфер<br/>до 60 показань"]
+        ebroker["Брокер периферії MQTT"]
+        gateway["Шлюз<br/>буфер на диску, QoS 1,<br/>видалення після PUBACK"]
+        camera["Камера"]
+        pipeline["Конвеєр медіа<br/>декодування, перетворення,<br/>кодування"]
+        infer["Модуль виведення<br/>SSD-MobileNet v1 int8,<br/>підрахунок людей"]
+        adapter -->|"tele, QoS 0"| ebroker
+        ebroker -->|"показання"| gateway
+        camera --> pipeline
+        pipeline -->|"кадр"| infer
+        infer -->|"кількість людей"| pipeline
+        infer -.->|"заплановано"| gateway
     end
 
-    subgraph processing["Оброблення та зберігання"]
+    subgraph processing["Сервер: оброблення та зберігання"]
         broker["Брокер повідомлень MQTT"]
-        ingest["Модуль прийому<br/>валідація, перевірка ts"]
+        ingest["Модуль прийому<br/>валідація, дублікати, пропуски"]
         analyzer["Аналізатор порогів"]
         health["Монітор стану вузлів"]
         notifier["Модуль сповіщень"]
         store[("Сховище часових рядів")]
         config[("Реєстр вузлів і конфігурація")]
+        hls["Сегменти HLS<br/>720p, 480p, 360p"]
         obs["Спостережуваність<br/>журнали, метрики"]
     end
 
     subgraph presentation["Подання"]
         api["API та WebSocket-шлюз<br/>запити, експорт CSV"]
-        web["Веб-панель<br/>індикатори, графіки, план"]
+        web["Веб-панель<br/>індикатори, графіки, план, плеєр"]
     end
 
     ext["Зовнішній сервіс сповіщень"]
 
-    adapter --> buffer
-    buffer -->|"показання"| broker
+    gateway -->|"показання, QoS 1"| broker
+    pipeline -->|"відео"| hls
     broker -->|"показання"| ingest
     broker -->|"службові повідомлення"| health
     ingest -->|"запис"| store
@@ -36,5 +48,6 @@ graph LR
     api -->|"читання історії"| store
     api -->|"читання і запис налаштувань"| config
     web -->|"HTTP, WebSocket"| api
+    web -->|"HLS"| hls
     ingest -.-> obs
     api -.-> obs
